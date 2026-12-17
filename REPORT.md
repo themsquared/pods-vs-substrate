@@ -48,7 +48,7 @@ With these agents, which call an LLM and use no tools, Substrate spends CPU to s
 | Always-on, Python runtime | 3.8 CPU | 232 GiB |
 | Substrate | 49.6 CPU | 19.5 GiB |
 
-15% concurrently active is a busy fleet, about 188 turns per agent per hour (section 5.3). Substrate's CPU falls with the turn rate.
+15% concurrently active is a busy fleet, about 188 turns per agent per hour (section 5.3). Substrate's CPU falls with the turn rate. At 6 and 30 turns per agent per hour, Substrate uses 1.7 and 8.1 CPU (MODELED), 11% to 81% of what it already reserves under each sizing profile, so the extra CPU per turn adds no nodes: the fleet fits on 1 node by real use, while always-on pods sized to their real use need 4 (the 250-pods-per-node limit).
 
 ### Latency (MEASURED)
 

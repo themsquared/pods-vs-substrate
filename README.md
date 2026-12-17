@@ -9,6 +9,35 @@ The benchmark measures CPU, memory and latency for both on a real cluster. The m
 
 [REPORT.md](REPORT.md) has the results of one run: 13 agents on a single-node kind cluster, plus a worked example at 1,000 agents on 100 nodes. Every number there is labeled MEASURED, MODELED, CONFIG or ASSUMPTION.
 
+## Conclusion
+
+For a fleet of agents that sit idle most of the time, Substrate runs the same agents on a fraction of the cluster that always-on pods need. At that activity it reserves less CPU and less memory than always-on pods under every sizing we modeled, and it uses less memory than either always-on runtime.
+
+In the worked example, 1,000 agents each take 6 or 30 turns an hour (0.5% or 2.4% of them busy at any moment). Substrate's reservation compared with always-on pods (MODELED from measured inputs, [REPORT.md section 5](REPORT.md#5-the-model-at-1000-agents-and-100-nodes-modeled)):
+
+| How the always-on pods are sized | 6 turns per agent per hour | 30 turns per agent per hour | Nodes, always-on / Substrate |
+|---|---|---|---|
+| kagent 0.10.5 default requests (100m / 384 MiB) | 14.9× less CPU, 13.1× less memory | 10.0× less CPU, 10.7× less memory | 8 / 1 |
+| Same size as an actor (1 CPU / 1 GiB, guaranteed) | 64.7× less CPU, 26.7× less memory | 24.1× less CPU, 15.0× less memory | 79 / 1 and 3 |
+| Cut down to the measured footprint (50m / 128 MiB; modeled, not run) | 4.4× less CPU, 4.3× less memory | 2.1× less CPU, 3.5× less memory | 4 / 1 and 2 |
+
+The reason is what an idle agent costs. An idle always-on pod holds 15 MiB (Go runtime) or 237 MiB (Python runtime, kagent 0.10's default) and keeps its full request reserved around the clock. An idle Substrate agent holds no pod memory at all, only a snapshot of about 62 KiB in object storage (MEASURED, [REPORT.md section 4.1](REPORT.md#41-per-agent-footprint-measured)). Substrate reserves worker slots only for the agents that are busy at the moment.
+
+Real memory follows the same pattern. At 6 and 30 turns an hour, 1,000 agents use 9.9 and 11.2 GiB on Substrate, against 14.9 and 15.0 GiB as always-on Go pods and 231 GiB as always-on Python pods (MODELED).
+
+Substrate spends more CPU per turn than an always-on pod. Each turn restores the agent into a gVisor sandbox and checkpoints it afterwards, about 0.95 CPU-seconds across the worker, the Substrate control plane and atelet, against 0.010 for an always-on Go pod and 0.048 for a Python pod (MEASURED, [REPORT.md section 4.2](REPORT.md#42-cpu-per-turn-measured)). At these activity levels that CPU does not cost a single node:
+
+- Substrate's real CPU (1.7 CPU at 6 turns an hour, 8.1 CPU at 30) stays inside the capacity it already reserves: 11% to 81% of its reservation, depending on the sizing profile. By real use the whole fleet fits on 1 node.
+- Always-on pods sized exactly to their real use (0.2 and 0.3 CPU for Go) would still need 4 nodes, because 1,000 pods at 250 pods per node (OpenShift's default) take 4 nodes. At upstream Kubernetes' default of 110 pods per node they take 10.
+
+(MODELED, `node model.mjs --turns-per-hour 6,30`.) The restore also adds a median of 114 to 172 ms before each turn (MEASURED, [REPORT.md section 4.3](REPORT.md#43-latency-measured)). A pool with too few slots makes turns wait rather than fail ([section 4.4](REPORT.md#44-queueing-measured)).
+
+Per-turn CPU starts to count when agents are busy. At 15% to 30% of agents busy at once (about 188 to 376 turns per agent per hour), Substrate uses 50 and 99 CPU. That is more than a burstable worker pool requests, and always-on pods cut down to their measured footprint then reserve less CPU than Substrate ([REPORT.md section 5.3](REPORT.md#53-scenarios)).
+
+Use Substrate for many agents that wait most of the time. There it reserves 2× to 65× less CPU and 3× to 27× less memory than always-on pods, depending on how the pods would have been sized, needs 1 to 3 nodes where the pods need 4 to 79, and absorbs its higher CPU per turn inside that smaller footprint. For agents that work almost continuously, run the model with your own sizing before choosing.
+
+These results come from 13 agents on one kind node; the 1,000-agent figures are modeled from those measurements. [REPORT.md section 7](REPORT.md#7-assumptions-and-limits) lists what the benchmark did not cover. To check the numbers against your own fleet, run the model with your node size, pod requests and activity (next section).
+
 ## Run the model with your own numbers
 
 The model needs only Node.js (tested with 26.12.0) and no npm packages. It reads `model-inputs.json`, where every input has a value, a kind (measured, config or assumption) and its source. Any flag overrides any input.
