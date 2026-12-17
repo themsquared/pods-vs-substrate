@@ -1,0 +1,50 @@
+{
+  "mode": "substrate",
+  "context": "kind-substrate-day-ga",
+  "prefix": null,
+  "startedAt": "2026-12-17T17:28:49.862Z",
+  "agents": [
+    "capacity-planner",
+    "cert-warden",
+    "chaos-probe",
+    "cost-warden",
+    "doc-curator",
+    "drift-sentinel",
+    "incident-scribe",
+    "k8s-tutor",
+    "log-whisperer",
+    "patch-smith",
+    "postmortem-coach",
+    "release-notary",
+    "slo-auditor"
+  ],
+  "endedAt": "2026-12-17T17:28:59.985Z",
+  "ok": 13,
+  "failed": 0,
+  "ms": {
+    "sessionCreated": {
+      "n": 13,
+      "p50": 19,
+      "p95": 56,
+      "max": 56
+    },
+    "firstAnswer": {
+      "n": 13,
+      "p50": 749,
+      "p95": 1088,
+      "max": 1088
+    }
+  },
+  "firstTurnMs": {
+    "n": 13,
+    "p50": 730,
+    "p95": 1032,
+    "max": 1032
+  },
+  "createSessionMs": {
+    "n": 13,
+    "p50": 19,
+    "p95": 56,
+    "max": 56
+  }
+}

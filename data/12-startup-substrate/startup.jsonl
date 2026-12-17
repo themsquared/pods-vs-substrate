@@ -1,0 +1,13 @@
+{"mode":"substrate","agent":"capacity-planner","target":"capacity-planner","t0":1797528529914,"ms":{"sessionCreated":56,"firstAnswer":1088},"createSessionMs":56,"firstTurnMs":1032,"tries":1,"ok":true}
+{"mode":"substrate","agent":"cert-warden","target":"cert-warden","t0":1797528531010,"ms":{"sessionCreated":33,"firstAnswer":814},"createSessionMs":33,"firstTurnMs":781,"tries":1,"ok":true}
+{"mode":"substrate","agent":"chaos-probe","target":"chaos-probe","t0":1797528531828,"ms":{"sessionCreated":19,"firstAnswer":769},"createSessionMs":19,"firstTurnMs":750,"tries":1,"ok":true}
+{"mode":"substrate","agent":"cost-warden","target":"cost-warden","t0":1797528532600,"ms":{"sessionCreated":16,"firstAnswer":824},"createSessionMs":16,"firstTurnMs":808,"tries":1,"ok":true}
+{"mode":"substrate","agent":"doc-curator","target":"doc-curator","t0":1797528533428,"ms":{"sessionCreated":17,"firstAnswer":744},"createSessionMs":17,"firstTurnMs":727,"tries":1,"ok":true}
+{"mode":"substrate","agent":"drift-sentinel","target":"drift-sentinel","t0":1797528534175,"ms":{"sessionCreated":17,"firstAnswer":728},"createSessionMs":17,"firstTurnMs":711,"tries":1,"ok":true}
+{"mode":"substrate","agent":"incident-scribe","target":"incident-scribe","t0":1797528534906,"ms":{"sessionCreated":17,"firstAnswer":758},"createSessionMs":17,"firstTurnMs":741,"tries":1,"ok":true}
+{"mode":"substrate","agent":"k8s-tutor","target":"k8s-tutor","t0":1797528535668,"ms":{"sessionCreated":19,"firstAnswer":656},"createSessionMs":19,"firstTurnMs":637,"tries":1,"ok":true}
+{"mode":"substrate","agent":"log-whisperer","target":"log-whisperer","t0":1797528536327,"ms":{"sessionCreated":14,"firstAnswer":732},"createSessionMs":14,"firstTurnMs":718,"tries":1,"ok":true}
+{"mode":"substrate","agent":"patch-smith","target":"patch-smith","t0":1797528537064,"ms":{"sessionCreated":19,"firstAnswer":639},"createSessionMs":19,"firstTurnMs":620,"tries":1,"ok":true}
+{"mode":"substrate","agent":"postmortem-coach","target":"postmortem-coach","t0":1797528537706,"ms":{"sessionCreated":19,"firstAnswer":822},"createSessionMs":19,"firstTurnMs":803,"tries":1,"ok":true}
+{"mode":"substrate","agent":"release-notary","target":"release-notary","t0":1797528538531,"ms":{"sessionCreated":22,"firstAnswer":698},"createSessionMs":22,"firstTurnMs":676,"tries":1,"ok":true}
+{"mode":"substrate","agent":"slo-auditor","target":"slo-auditor","t0":1797528539233,"ms":{"sessionCreated":19,"firstAnswer":749},"createSessionMs":19,"firstTurnMs":730,"tries":1,"ok":true}

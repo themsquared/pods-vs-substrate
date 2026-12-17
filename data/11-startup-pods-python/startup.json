@@ -1,0 +1,74 @@
+{
+  "mode": "pods",
+  "context": "kind-substrate-day-ga",
+  "prefix": "aonpy",
+  "startedAt": "2026-12-17T17:31:50.248Z",
+  "agents": [
+    "capacity-planner",
+    "cert-warden",
+    "chaos-probe",
+    "cost-warden",
+    "doc-curator",
+    "drift-sentinel",
+    "incident-scribe",
+    "k8s-tutor",
+    "log-whisperer",
+    "patch-smith",
+    "postmortem-coach",
+    "release-notary",
+    "slo-auditor"
+  ],
+  "endedAt": "2026-12-17T17:36:36.024Z",
+  "ok": 13,
+  "failed": 0,
+  "ms": {
+    "podCreated": {
+      "n": 13,
+      "p50": 112,
+      "p95": 123,
+      "max": 123
+    },
+    "scheduled": {
+      "n": 13,
+      "p50": 112,
+      "p95": 123,
+      "max": 123
+    },
+    "running": {
+      "n": 13,
+      "p50": 531,
+      "p95": 547,
+      "max": 547
+    },
+    "serving": {
+      "n": 13,
+      "p50": 5638,
+      "p95": 6218,
+      "max": 6218
+    },
+    "ready": {
+      "n": 13,
+      "p50": 15911,
+      "p95": 16038,
+      "max": 16038
+    },
+    "firstAnswer": {
+      "n": 13,
+      "p50": 16800,
+      "p95": 17032,
+      "max": 17032
+    }
+  },
+  "firstTurnMs": {
+    "n": 13,
+    "p50": 815,
+    "p95": 975,
+    "max": 975
+  },
+  "warmTurnMs": {
+    "n": 13,
+    "p50": 943,
+    "p95": 1193,
+    "max": 1193
+  }
+}

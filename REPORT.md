@@ -54,6 +54,10 @@ With these agents, which call an LLM and use no tools, Substrate spends CPU to s
 
 Substrate adds a restore before each turn. Restore p50 was 114 to 172 ms and p99 308 to 814 ms, depending on load. A one-line question took 1.06 to 1.16 s (p50) on Substrate and 0.84 to 0.89 s on always-on Go. When slots run out, requests wait: with 4 slots and about 6 turns in flight on average, the router wait was p50 0.6 s, p95 8.8 s, p99 28.5 s, and no turn failed.
 
+### Startup (MEASURED)
+
+From nothing running to the first answer, a new Substrate conversation took 0.75 s (p50), about as long as one turn on an always-on pod that was already running (0.79 s for Go). An always-on pod scaled up from zero took 1.70 s (Go) and 16.8 s (Python, kagent 0.10's default runtime) before its first answer. A brand-new Agent takes 4.8 to 15.2 s to its first answer, once per agent definition, while kagent builds its snapshot. Section 4.5 has the steps.
+
 ## 2. Setup (MEASURED / CONFIG)
 
 | | |
@@ -84,7 +88,7 @@ The benchmark ran on kind. It did not run on OpenShift or on a vendor distributi
 
 On the Substrate side the 13 agents run as kagent 1.0 Agents. Each conversation is one kagent Session, and each Session is one Substrate actor. A turn goes to the kagent controller's A2A endpoint; the actor is restored into a free worker slot, answers, and is checkpointed and suspended.
 
-On the always-on side the same 13 agents run as kagent 0.10.5-style Deployments, one pod per agent, all the time. kagent 1.0's runtime cannot run as a plain Deployment: it boots from a bundle the controller signs and keeps its tasks in the controller. So the baseline uses the 0.10.5 runtime images, configured the way the 0.10.5 controller configured them: the same model, system prompt and description from each Agent, the same arguments, and kagent 0.10.5's default requests and limits. `always-on.mjs` generates these manifests from the live Agents.
+On the always-on side the same 13 agents run as kagent 0.10.5-style Deployments, one pod per agent, all the time. kagent 1.0's runtime cannot run as a plain Deployment: it boots from a bundle the controller signs and keeps its tasks in the controller. So the baseline uses the 0.10.5 runtime images, configured the way the 0.10.5 controller configured them: the same model, system prompt and description from each Agent, the same arguments, and kagent 0.10.5's default requests and limits. The startup runs (10 to 13) also use 0.10.5's readiness probe timing for each runtime: Go 1 s initial delay and 1 s period, Python 15 s and 15 s. Runs 01 to 09 used 1 s and 5 s for both; the probe affects when a pod is Ready, not its CPU or memory in any way these runs could see. `always-on.mjs` generates these manifests from the live Agents.
 
 - The Go runtime keeps sessions in a SQLite file on an `emptyDir`.
 - The Python runtime (0.10.5's default for declarative agents) also saves A2A tasks through the kagent API. kagent 1.0's controller no longer serves that API, so `lib/task-stub/` stands in for it: an in-memory Node server with the same three endpoints. Its CPU and memory are not counted.
@@ -134,6 +138,8 @@ Raw data for each run is in `data/<run>/`: `samples.jsonl`, `pod-specs.jsonl`, `
 | 09-alwayson-seq | always-on Go | sequential | – | 300 s | 30 / 30 | – | – / 1 |
 
 3,333 turns in all, every one a billable `claude-haiku-4-5` call, plus 7 turns from an aborted first try of run 08 (its data was deleted) and smoke tests. In run 03, 14 Go always-on turns ended with the A2A state `input-required` (the model asked a question back); they count as answered turns.
+
+Runs 10 to 13 measure startup, one agent at a time (section 4.5): 13 agents each, 78 billable turns, none failed.
 
 The same user pattern gives a higher concurrently-active share on Substrate (P2: 19.6% against 13.8% and 15.0%), because Substrate turns take longer.
 
@@ -227,6 +233,25 @@ When every slot is busy, atenet-router parks a new request for up to 60 s and th
 - Run 07 (4 slots, 6.2 in flight on average, peak 12): 4,180 refused placements. Router wait p50 0.6 s, p95 8.8 s, p99 28.5 s. A one-line question's p95 went from 1.4 s (run 04) to 9.0 s; the slowest follow-up took 64 s. No turn failed and the driver did not retry.
 
 Within the 60 s parking budget, the undersized pool slowed turns and failed none. The model sizes worker slots for the 99th percentile of concurrent actors so that this wait is rare.
+
+### 4.5 Startup (MEASURED)
+
+How long an agent takes from nothing running to its first answer, one agent at a time, for each of the 13 agents (`startup.mjs`, runs 10 to 13). Every image was already on the node. The first answer includes one model call; the model turn alone took 632 to 850 ms at p50 across these runs.
+
+| Starting from nothing | Steps, p50 (ms from the start request) | First answer, p50 / max (ms) |
+|---|---|---|
+| Always-on Go pod, scaled from 0 to 1 (run 10) | pod scheduled 110, container running 531, agent serving 537, pod Ready 952 | 1,702 / 2,540 |
+| Always-on Python pod, scaled from 0 to 1 (run 11) | pod scheduled 112, container running 531, agent serving 5,638, pod Ready 15,911 | 16,800 / 17,032 |
+| Substrate, a new conversation on an existing agent (run 12) | Session created 19, then the actor is restored from the agent's snapshot | 749 / 1,088 |
+| Substrate, a brand-new Agent (run 13) | golden snapshot Ready 9,827 (4.0 to 14.2 s), Session created 25 ms later | 10,794 / 15,212 |
+
+For comparison, one turn on a warm always-on pod that was already running took 794 / 996 ms (Go) and 943 / 1,193 ms (Python), p50 / max.
+
+- A new Substrate conversation starts a new actor. In run 12, Substrate's own metrics put the actor restore at 106 ms on average, 96 ms of it inside the worker (`worker_restore`); creating the actor record took 2 ms.
+- A pod gets traffic through its Service only once it is Ready, so Ready is when a scaled-from-zero pod can answer. The Go runtime serves its agent card 6 ms after its container starts and is Ready within about a second. The Python runtime takes about 5 s to serve and then waits for its 15 s probe delay.
+- A brand-new Agent is a one-time cost per agent definition: kagent builds its golden snapshot before the first conversation. The 13 times fall in two groups, 4.0 to 4.2 s (6 agents) and 14.1 to 14.2 s (6 agents), plus one at 9.8 s. A gap of about 10 s between the groups suggests a controller requeue interval; this benchmark did not check that.
+- One first turn, measured before these runs and not part of them, took 36 s: the first Substrate turn about 4 minutes after the kind node restarted, while Kubernetes' own controllers were still restarting. Turns right after it took 0.75 to 0.83 s.
+- An image pull, a new node or a cluster under load would add to the pod rows; none of that was measured.
 
 ## 5. The model at 1,000 agents and 100 nodes (MODELED)
 
@@ -440,6 +465,20 @@ KUBE_CONTEXT=kind-substrate-day-ga ./run.sh 07-substrate-p3-w2 substrate --selec
 # one agent, one turn at a time
 KUBE_CONTEXT=kind-substrate-day-ga ./run.sh 08-substrate-seq substrate --selector demo=substrate-scope,scope.demo/pool=default --only k8s-tutor --kinds quick --duration 300 --idle 10 --turns 1 --max-turns 30
 KUBE_CONTEXT=kind-substrate-day-ga ./run.sh 09-alwayson-seq always-on --selector demo=substrate-scope,scope.demo/pool=default --only k8s-tutor --kinds quick --duration 300 --idle 10 --turns 1 --max-turns 30
+
+# startup, one agent at a time (always-on.mjs from this commit: kagent 0.10.5's probe timing)
+KUBE_CONTEXT=kind-substrate-day-ga node always-on.mjs --selector demo=substrate-scope,scope.demo/pool=default > aon.json
+kubectl --context kind-substrate-day-ga apply -f aon.json
+KUBE_CONTEXT=kind-substrate-day-ga node startup.mjs --mode pods --prefix aon --selector demo=substrate-scope,scope.demo/pool=default --out data/10-startup-pods-go
+KUBE_CONTEXT=kind-substrate-day-ga node always-on.mjs --runtime python --selector demo=substrate-scope,scope.demo/pool=default > aonpy.json
+kubectl --context kind-substrate-day-ga apply -f aonpy.json
+KUBE_CONTEXT=kind-substrate-day-ga node startup.mjs --mode pods --prefix aonpy --selector demo=substrate-scope,scope.demo/pool=default --out data/11-startup-pods-python
+KUBE_CONTEXT=kind-substrate-day-ga node scrape.mjs --out data/12-startup-substrate --label before
+KUBE_CONTEXT=kind-substrate-day-ga node startup.mjs --mode substrate --selector demo=substrate-scope,scope.demo/pool=default --out data/12-startup-substrate
+KUBE_CONTEXT=kind-substrate-day-ga node scrape.mjs --out data/12-startup-substrate --label after
+KUBE_CONTEXT=kind-substrate-day-ga node scrape.mjs --out data/13-startup-new-agent --label before
+KUBE_CONTEXT=kind-substrate-day-ga node startup.mjs --mode new-agent --selector demo=substrate-scope,scope.demo/pool=default --out data/13-startup-new-agent
+KUBE_CONTEXT=kind-substrate-day-ga node scrape.mjs --out data/13-startup-new-agent --label after
 
 # model inputs and tables
 node fill-inputs.mjs --idle 01-idle --baseline 03-alwayson-p1,05-alwayson-p2,06-alwayson-python-p2,09-alwayson-seq --substrate 02-substrate-p1-w3,04-substrate-p2-w3 --always-on 03-alwayson-p1,05-alwayson-p2 --always-on-python 06-alwayson-python-p2

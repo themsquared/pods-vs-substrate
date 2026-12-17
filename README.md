@@ -30,6 +30,10 @@ Substrate's reservation compared with always-on pods:
 
 The reason is what an idle agent costs. An idle always-on pod holds 15 MiB (Go runtime) or 237 MiB (Python runtime, kagent 0.10's default) and keeps its full request reserved around the clock. An idle Substrate agent holds no pod memory at all, only a snapshot of about 62 KiB in object storage (MEASURED, [REPORT.md section 4.1](REPORT.md#41-per-agent-footprint-measured)). Substrate reserves worker slots only for the agents that are busy at the moment.
 
+### Starting from zero
+
+Substrate can leave idle agents with no pod because starting one is fast. From nothing running to its first answer, a new Substrate conversation took 0.75 s (p50), about as long as one turn on an always-on pod that was already running (0.79 s for Go). An always-on pod scaled up from zero took 1.70 s on the Go runtime and 16.8 s on the Python runtime, kagent 0.10's default (MEASURED, one agent at a time, [REPORT.md section 4.5](REPORT.md#45-startup-measured)). Defining a brand-new agent costs 4.8 to 15.2 s to its first answer, once, while kagent builds the agent's snapshot.
+
 ### What Substrate costs
 
 Each turn restores the agent from its snapshot and checkpoints it afterwards. That takes about 0.95 CPU-seconds and adds a median of 114 to 172 ms before the turn starts (MEASURED, [REPORT.md sections 4.2](REPORT.md#42-cpu-per-turn-measured) and [4.3](REPORT.md#43-latency-measured)). At 6 to 30 turns an hour, the whole fleet uses 1.7 to 8.1 CPU for this. That fits inside the capacity Substrate already reserves and adds no nodes. Always-on Go pods use less CPU in total (0.2 to 0.3 CPU), but at default sizing they still reserve 8 nodes to hold 1,000 pods. When the worker pool has too few slots, turns wait for one instead of failing ([section 4.4](REPORT.md#44-queueing-measured)).
@@ -97,7 +101,7 @@ A Helm upgrade of kagent resets a patched pool. To keep the sizing, set `substra
 
 ### 2. The always-on baseline
 
-`always-on.mjs` reads the live Agents and prints a Deployment, Service and Secret per agent, configured the way kagent 0.10.5 configured them (same model, prompt and description; 0.10.5's default requests and limits). Pods are named `aon-<agent>` (Go runtime) or `aonpy-<agent>` (Python runtime).
+`always-on.mjs` reads the live Agents and prints a Deployment, Service and Secret per agent, configured the way kagent 0.10.5 configured them (same model, prompt and description; 0.10.5's default requests and limits and its readiness probe timing). Pods are named `aon-<agent>` (Go runtime) or `aonpy-<agent>` (Python runtime).
 
 ```
 KUBE_CONTEXT=<context> node always-on.mjs > aon.json
@@ -125,6 +129,17 @@ KUBE_CONTEXT=<context> ./run.sh 06-alwayson-python-p2 always-on --aon-prefix aon
 The driver runs one simulated user per agent: idle ~ Exponential(`--idle` s) between conversations, Geometric(`--turns`) turns per conversation, think time ~ Exponential(`--think` s) between turns, and `--long` the share of first turns that ask for about 200 words. `--only a,b` limits the agents, `--kinds quick` makes every first turn a one-line question, and `--selector` picks the agents.
 
 What each run records, and how `analyze.mjs` turns it into `measured.json`, is in REPORT.md section 3. To recompute a run: `node analyze.mjs data/<run>`.
+
+Startup times, one agent at a time; every first answer is one model call, and `--max n` caps the agents:
+
+```
+KUBE_CONTEXT=<context> node startup.mjs --mode pods --prefix aon --out data/10-startup-pods-go
+KUBE_CONTEXT=<context> node startup.mjs --mode pods --prefix aonpy --out data/11-startup-pods-python
+KUBE_CONTEXT=<context> node startup.mjs --mode substrate --out data/12-startup-substrate
+KUBE_CONTEXT=<context> node startup.mjs --mode new-agent --out data/13-startup-new-agent
+```
+
+`--mode pods` scales each always-on Deployment (step 2) to zero and back to one and times it to the first answer; it leaves each at one replica. `--mode substrate` starts a new conversation on each agent. `--mode new-agent` creates a copy of each Agent under a new name (label `bench=startup`), times it to its first answer and deletes it.
 
 ### 4. Model inputs from your runs
 
@@ -158,6 +173,7 @@ kubectl --context <context> scale workerpools.ate.dev kagent-default -n kagent -
 | `analyze.mjs` | raw data to `measured.json` |
 | `fill-inputs.mjs` | `measured.json` files to model inputs |
 | `always-on.mjs` | always-on Deployments from the live Agents |
+| `startup.mjs` | startup times: always-on pods from zero, new Substrate conversations, new Agents |
 | `cleanup.mjs` | deletes the driver's Sessions |
 | `fleet/agents.yaml` | the 13 measured agents |
 | `lib/kagent.mjs`, `lib/grpcweb.mjs`, `lib/schema.json` | minimal kagent 1.0 client (A2A, gRPC-Web) |

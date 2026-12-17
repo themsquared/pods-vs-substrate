@@ -84,7 +84,10 @@ for (const a of agents) {
               ...(PY ? [{ name: 'KAGENT_URL', value: `http://aon-task-stub.${NS}:8080` }] : []),
             ],
             ports: [{ name: 'http', containerPort: 8080 }],
-            readinessProbe: { httpGet: { path: '/.well-known/agent-card.json', port: 'http' }, initialDelaySeconds: 1, periodSeconds: 5 },
+            // kagent 0.10.5's probe timing per runtime (getRuntimeProbeConfig in adk_api_translator.go).
+            // Runs 01 to 09 used initialDelaySeconds 1 / periodSeconds 5 for both runtimes.
+            readinessProbe: { httpGet: { path: '/.well-known/agent-card.json', port: 'http' },
+              ...(PY ? { initialDelaySeconds: 15, timeoutSeconds: 15, periodSeconds: 15 } : { initialDelaySeconds: 1, timeoutSeconds: 5, periodSeconds: 1 }) },
             resources: res,
             volumeMounts: [{ name: 'config', mountPath: '/config' }, { name: 'data', mountPath: '/data' }] }],
           volumes: [{ name: 'config', secret: { secretName: name } }, { name: 'data', emptyDir: {} }] } } } });
