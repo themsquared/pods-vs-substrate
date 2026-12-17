@@ -11,9 +11,16 @@ The benchmark measures CPU, memory and latency for both on a real cluster. The m
 
 ## Conclusion
 
-For a fleet of agents that sit idle most of the time, Substrate runs the same agents on a fraction of the cluster that always-on pods need. At that activity it reserves less CPU and less memory than always-on pods under every sizing we modeled, and it uses less memory than either always-on runtime.
+Substrate runs the same agents on a fraction of the cluster that always-on pods need. An idle Substrate agent holds no pod, so only the agents working at that moment take cluster capacity.
 
-In the worked example, 1,000 agents each take 6 or 30 turns an hour (0.5% or 2.4% of them busy at any moment). Substrate's reservation compared with always-on pods (MODELED from measured inputs, [REPORT.md section 5](REPORT.md#5-the-model-at-1000-agents-and-100-nodes-modeled)):
+In the worked example, 1,000 agents each take 6 to 30 turns an hour (MODELED from measured inputs, [REPORT.md section 5](REPORT.md#5-the-model-at-1000-agents-and-100-nodes-modeled)):
+
+- At kagent's default pod sizing (100m / 384 MiB per agent), the fleet fits on 1 node instead of 8. Substrate reserves 10× to 15× less CPU and 11× to 13× less memory.
+- If each agent pod gets the same guaranteed 1 CPU / 1 GiB as a Substrate actor, the fleet needs 1 to 3 nodes instead of 79, with 24× to 65× less CPU and 15× to 27× less memory reserved.
+- Over a day, that is 24 node-hours instead of 192 at default sizing, and 24 to 72 instead of 1,896 at actor sizing.
+- Memory in use drops too: 9.9 to 11.2 GiB for all 1,000 agents, against about 15 GiB as always-on Go pods and 231 GiB as always-on Python pods, kagent 0.10's default runtime.
+
+Substrate's reservation compared with always-on pods:
 
 | How the always-on pods are sized | 6 turns per agent per hour | 30 turns per agent per hour | Nodes, always-on / Substrate |
 |---|---|---|---|
@@ -23,27 +30,13 @@ In the worked example, 1,000 agents each take 6 or 30 turns an hour (0.5% or 2.4
 
 The reason is what an idle agent costs. An idle always-on pod holds 15 MiB (Go runtime) or 237 MiB (Python runtime, kagent 0.10's default) and keeps its full request reserved around the clock. An idle Substrate agent holds no pod memory at all, only a snapshot of about 62 KiB in object storage (MEASURED, [REPORT.md section 4.1](REPORT.md#41-per-agent-footprint-measured)). Substrate reserves worker slots only for the agents that are busy at the moment.
 
-Over a day the gap adds up. An always-on pod holds its reservation and its memory around the clock; a Substrate agent holds them only while it runs a turn. For the same 1,000 agents (MODELED: 24 × the hourly figures from `node model.mjs --turns-per-hour 6,30`):
+### What Substrate costs
 
-| Over 24 hours | 6 turns per agent per hour | 30 turns per agent per hour |
-|---|---|---|
-| Node-hours reserved: pods at kagent 0.10.5 default requests / Substrate | 192 / 24 | 192 / 24 |
-| Node-hours reserved: pods at 1 CPU / 1 GiB / Substrate | 1,896 / 24 | 1,896 / 72 |
-| Memory used, GiB-hours: always-on Go / always-on Python / Substrate | 357 / 5,546 / 237 | 360 / 5,550 / 269 |
-| CPU used, CPU-hours: always-on Go / always-on Python / Substrate | 4.8 / 33.1 / 41.8 | 6.4 / 40.8 / 193.5 |
+Each turn restores the agent from its snapshot and checkpoints it afterwards. That takes about 0.95 CPU-seconds and adds a median of 114 to 172 ms before the turn starts (MEASURED, [REPORT.md sections 4.2](REPORT.md#42-cpu-per-turn-measured) and [4.3](REPORT.md#43-latency-measured)). At 6 to 30 turns an hour, the whole fleet uses 1.7 to 8.1 CPU for this. That fits inside the capacity Substrate already reserves and adds no nodes. Always-on Go pods use less CPU in total (0.2 to 0.3 CPU), but at default sizing they still reserve 8 nodes to hold 1,000 pods. When the worker pool has too few slots, turns wait for one instead of failing ([section 4.4](REPORT.md#44-queueing-measured)).
 
-Nodes are billed by the hour whether their CPUs are busy or not, so node-hours are the cost, and Substrate needs 8× to 79× fewer of them in these rows. CPU-hours are the exception: an idle always-on Go pod burns 0.18 millicores (MEASURED), so what it costs around the clock is its reservation and memory, not CPU, while Substrate spends CPU on every turn.
+### Busier fleets
 
-Substrate spends more CPU per turn than an always-on pod. Each turn restores the agent into a gVisor sandbox and checkpoints it afterwards, about 0.95 CPU-seconds across the worker, the Substrate control plane and atelet, against 0.010 for an always-on Go pod and 0.048 for a Python pod (MEASURED, [REPORT.md section 4.2](REPORT.md#42-cpu-per-turn-measured)). At these activity levels that CPU does not cost a single node:
-
-- Substrate's real CPU (1.7 CPU at 6 turns an hour, 8.1 CPU at 30) stays inside the capacity it already reserves: 11% to 81% of its reservation, depending on the sizing profile. By real use the whole fleet fits on 1 node.
-- Always-on pods sized exactly to their real use (0.2 and 0.3 CPU for Go) would still need 4 nodes, because 1,000 pods at 250 pods per node (OpenShift's default) take 4 nodes. At upstream Kubernetes' default of 110 pods per node they take 10.
-
-(MODELED, `node model.mjs --turns-per-hour 6,30`.) The restore also adds a median of 114 to 172 ms before each turn (MEASURED, [REPORT.md section 4.3](REPORT.md#43-latency-measured)). A pool with too few slots makes turns wait rather than fail ([section 4.4](REPORT.md#44-queueing-measured)).
-
-Per-turn CPU starts to count when agents are busy. At 15% to 30% of agents busy at once (about 188 to 376 turns per agent per hour), Substrate uses 50 and 99 CPU. That is more than a burstable worker pool requests, and always-on pods cut down to their measured footprint then reserve less CPU than Substrate ([REPORT.md section 5.3](REPORT.md#53-scenarios)).
-
-Use Substrate for many agents that wait most of the time. There it reserves 2× to 65× less CPU and 3× to 27× less memory than always-on pods, depending on how the pods would have been sized, needs 1 to 3 nodes where the pods need 4 to 79, and absorbs its higher CPU per turn inside that smaller footprint. For agents that work almost continuously, run the model with your own sizing before choosing.
+The benefit holds for busier agents too. With 5% of agents busy at once (63 turns per agent per hour), the default-sized fleet still needs 1 node on Substrate against 8, and the actor-sized fleet 6 against 79 (MODELED). From about 15% busy (188 turns per agent per hour, one every 19 seconds around the clock), per-turn CPU becomes Substrate's main cost. Size the worker pool by its real CPU use there ([REPORT.md section 5.3](REPORT.md#53-scenarios)) and compare it with how your pods are actually sized. Pods trimmed to 50m / 128 MiB, below kagent's defaults (modeled, not run), then reserve less CPU than Substrate, but still more memory.
 
 These results come from 13 agents on one kind node; the 1,000-agent figures are modeled from those measurements. [REPORT.md section 7](REPORT.md#7-assumptions-and-limits) lists what the benchmark did not cover. To check the numbers against your own fleet, run the model with your node size, pod requests and activity (next section).
 
