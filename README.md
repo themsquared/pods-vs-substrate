@@ -23,7 +23,16 @@ In the worked example, 1,000 agents each take 6 or 30 turns an hour (0.5% or 2.4
 
 The reason is what an idle agent costs. An idle always-on pod holds 15 MiB (Go runtime) or 237 MiB (Python runtime, kagent 0.10's default) and keeps its full request reserved around the clock. An idle Substrate agent holds no pod memory at all, only a snapshot of about 62 KiB in object storage (MEASURED, [REPORT.md section 4.1](REPORT.md#41-per-agent-footprint-measured)). Substrate reserves worker slots only for the agents that are busy at the moment.
 
-Real memory follows the same pattern. At 6 and 30 turns an hour, 1,000 agents use 9.9 and 11.2 GiB on Substrate, against 14.9 and 15.0 GiB as always-on Go pods and 231 GiB as always-on Python pods (MODELED).
+Over a day the gap adds up. An always-on pod holds its reservation and its memory around the clock; a Substrate agent holds them only while it runs a turn. For the same 1,000 agents (MODELED: 24 × the hourly figures from `node model.mjs --turns-per-hour 6,30`):
+
+| Over 24 hours | 6 turns per agent per hour | 30 turns per agent per hour |
+|---|---|---|
+| Node-hours reserved: pods at kagent 0.10.5 default requests / Substrate | 192 / 24 | 192 / 24 |
+| Node-hours reserved: pods at 1 CPU / 1 GiB / Substrate | 1,896 / 24 | 1,896 / 72 |
+| Memory used, GiB-hours: always-on Go / always-on Python / Substrate | 357 / 5,546 / 237 | 360 / 5,550 / 269 |
+| CPU used, CPU-hours: always-on Go / always-on Python / Substrate | 4.8 / 33.1 / 41.8 | 6.4 / 40.8 / 193.5 |
+
+Nodes are billed by the hour whether their CPUs are busy or not, so node-hours are the cost, and Substrate needs 8× to 79× fewer of them in these rows. CPU-hours are the exception: an idle always-on Go pod burns 0.18 millicores (MEASURED), so what it costs around the clock is its reservation and memory, not CPU, while Substrate spends CPU on every turn.
 
 Substrate spends more CPU per turn than an always-on pod. Each turn restores the agent into a gVisor sandbox and checkpoints it afterwards, about 0.95 CPU-seconds across the worker, the Substrate control plane and atelet, against 0.010 for an always-on Go pod and 0.048 for a Python pod (MEASURED, [REPORT.md section 4.2](REPORT.md#42-cpu-per-turn-measured)). At these activity levels that CPU does not cost a single node:
 
